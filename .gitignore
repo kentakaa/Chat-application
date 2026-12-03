@@ -25,4 +25,5 @@ application-dev.yml
 Thumbs.db
 target/
 SESSION_CONTEXT.md
+frontend_migration_plan.md
 .idea/
