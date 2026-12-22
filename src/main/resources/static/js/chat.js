@@ -224,6 +224,11 @@ function onMessageReceived(rawData) {
     try {
         let message = JSON.parse(rawData);
 
+        if (message.type === 'ERROR') {
+            console.warn('Server error:', message.message);
+            return;
+        }
+
         // Global Broadcast Handling 
         if (message.type === 'SYSTEM' && message.content.includes("initialized by")) {
             fetchAndDisplayRooms(false);
