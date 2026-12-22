@@ -3,171 +3,149 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>chatting</title>
+    <title>DevChat</title>
+    <script th:src="@{/js/theme.js}"></script>
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" th:href="@{/css/theme.css}">
     <link rel="stylesheet" th:href="@{/css/chat.css}">
-    <style>
-        /* Dropdown Structure Logic */
-        .dropdown-menu-container {
-            position: relative;
-            display: inline-block;
-        }
-        .context-dropdown {
-            position: absolute;
-            right: 0;
-            top: 30px;
-            background-color: #1e293b;
-            border: 1px solid #334155;
-            border-radius: 8px;
-            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.5);
-            min-width: 160px;
-            z-index: 1000;
-            display: none;
-            overflow: hidden;
-        }
-        .context-dropdown div {
-            padding: 10px 15px;
-            font-size: 14px;
-            color: #cbd5e1;
-            cursor: pointer;
-            display: flex;
-            align-items: center;
-            gap: 10px;
-            transition: background 0.2s;
-        }
-        .context-dropdown div:hover {
-            background-color: #334155;
-        }
-        .context-dropdown .danger-action {
-            color: #f87171;
-        }
-        .context-dropdown .danger-action:hover {
-            background-color: #7f1d1d;
-        }
-
-        /* ===== MOBILE BACK BUTTON (NEW) =====
-           Desktop pe hidden rahega, mobile breakpoint pe
-           style-responsive.css ki media query isko dikhayegi */
-        .mobile-back-btn {
-            display: none;
-            margin-right: 8px;
-            font-size: 18px;
-        }
-    </style>
 </head>
-<body>
+<body class="chat-page">
 
-    <nav class="app-nav-rail">
-        <div class="nav-top">
-            <div class="nav-icon active"><i class="fa-solid fa-message"></i></div>
-            <div class="nav-icon"><i class="fa-solid fa-phone"></i></div>
-            <div class="nav-icon"><i class="fa-solid fa-circle-notch"></i></div>
-            <div class="nav-icon"><i class="fa-solid fa-users"></i></div>
-            <div class="nav-icon"><i class="fa-solid fa-robot"></i></div>
-        </div>
-        <div class="nav-bottom">
-            <a th:href="@{/profile}" class="nav-icon" title="Settings / Profile"><i class="fa-solid fa-gear"></i></a>
-            <form th:action="@{/logout}" method="post" style="margin:0;">
-                <button type="submit" class="nav-icon logout-btn" title="Logout"><i class="fa-solid fa-arrow-right-from-bracket"></i></button>
-            </form>
-            <div class="nav-avatar" id="my-avatar">U</div>
-        </div>
-    </nav>
+    <div class="app-shell">
+        <aside class="sidebar" id="sidebar">
+            <header class="sidebar-header">
+                <div class="profile-chip">
+                    <div class="avatar-shell">
+                        <div class="user-avatar" id="my-avatar" th:text="${#strings.substring(username,0,1).toUpperCase()}">U</div>
+                        <span class="presence-dot"></span>
+                    </div>
+                    <div class="profile-chip-text">
+                        <span class="user-name" th:text="${username}">User</span>
+                        <span class="user-status">online</span>
+                    </div>
+                </div>
+                <div class="header-actions">
+                    <button type="button" class="theme-toggle icon-button" data-theme-toggle aria-label="Toggle theme">
+                        <i class="fa-solid fa-moon"></i>
+                        <i class="fa-solid fa-sun"></i>
+                    </button>
+                    <button type="button" class="icon-button" data-accent-toggle aria-label="Accent color" title="Accent color">
+                        <i class="fa-solid fa-palette"></i>
+                    </button>
+                    <button type="button" class="new-chat-btn" onclick="createNewRoom()" title="New chat" aria-label="New chat">
+                        <i class="fa-solid fa-plus"></i>
+                    </button>
+                </div>
+            </header>
 
-    <div class="sidebar" id="sidebar">
-        <div class="sidebar-header">
-            <h2>Chats</h2>
-            <div class="header-actions">
-                <i class="fa-regular fa-pen-to-square" onclick="createNewRoom()" title="New Channel"></i>
-                <i class="fa-solid fa-ellipsis-vertical" style="cursor: pointer;" title="Menu Options"></i>
+            <div class="search-container">
+                <i class="fa-solid fa-magnifying-glass search-icon"></i>
+                <input type="text"
+                       id="search-input"
+                       placeholder="Search for users..."
+                       onkeyup="handleSearchInput(event)"
+                       autocomplete="off">
+                <div id="search-results" class="search-dropdown" style="display: none;"></div>
             </div>
-        </div>
 
-        <div class="search-container" style="position: relative;">
-            <input type="text" 
-                   id="search-input" 
-                   placeholder="Search for users..." 
-                   onkeyup="handleSearchInput(event)"
-                   autocomplete="off">
-            <div id="search-results" class="search-dropdown" style="display: none;"></div>
-        </div>
+            <div class="group-list" id="dynamic-room-list"></div>
 
-        
+            <footer class="sidebar-footer">
+                <a th:href="@{/profile}" class="sidebar-link" title="Profile">
+                    <i class="fa-solid fa-user-gear"></i><span>Profile</span>
+                </a>
+                <form th:action="@{/logout}" method="post" class="logout-form">
+                    <button type="submit" class="sidebar-link" title="Logout">
+                        <i class="fa-solid fa-arrow-right-from-bracket"></i><span>Logout</span>
+                    </button>
+                </form>
+            </footer>
+        </aside>
 
-        <div class="group-list" id="dynamic-room-list"></div>
-    </div>
-
-    <main class="chat-main" id="chat-main">
-        <div class="placeholder-screen" id="placeholder">
-            <div class="action-buttons-container">
-                <div class="action-item">
-                    <div class="circle-btn"><i class="fa-regular fa-file-lines"></i></div>
-                    <span>Send document</span>
+        <main class="chat-main" id="chat-main">
+            <div class="placeholder-screen" id="placeholder">
+                <div class="placeholder-hero">
+                    <div class="placeholder-logo"><i class="fa-solid fa-comment-dots"></i></div>
+                    <h1>Welcome to DevChat</h1>
+                    <p>Select a conversation from the sidebar or start a new one.</p>
                 </div>
-                <div class="action-item">
-                    <div class="circle-btn"><i class="fa-solid fa-user-plus"></i></div>
-                    <span>Add contact</span>
-                </div>
-                <div class="action-item">
-                    <div class="circle-btn"><i class="fa-solid fa-circle-nodes" style="color: #c952ff;"></i></div>
-                    <span>Surprise Feature</span>
+                <div class="action-buttons-container">
+                    <div class="action-item">
+                        <div class="circle-btn"><i class="fa-regular fa-file-lines"></i></div>
+                        <span>Send document</span>
+                    </div>
+                    <div class="action-item">
+                        <div class="circle-btn"><i class="fa-solid fa-user-plus"></i></div>
+                        <span>Add contact</span>
+                    </div>
+                    <div class="action-item">
+                        <div class="circle-btn"><i class="fa-solid fa-circle-nodes icon-accent"></i></div>
+                        <span>Surprise Feature</span>
+                    </div>
                 </div>
             </div>
-        </div>
 
-        <div class="active-chat-area" id="chat-main-area" style="display: none;">
-            
-            <div class="chat-header">
-                <div class="chat-header-info">
-                    <!-- NEW: mobile-only back button, JS me goBackToList() call hota hai -->
-                    <i class="fa-solid fa-arrow-left mobile-back-btn icon-btn" onclick="goBackToList()" title="Back to chats"></i>
-                    <div class="chat-header-avatar" id="current-room-avatar">#</div>
-                    <div class="chat-header-text">
-                        <h2 id="current-room-name">general</h2>
-                        <div style="display: flex; align-items: center; gap: 8px;">
-                            <span style="color: #94a3b8; font-size: 13px;">tap here for contact info</span>
-                            <span id="typing-status" style="display: none; font-size: 12px; font-style: italic;"></span>
+            <div class="active-chat-area" id="chat-main-area" style="display: none;">
+                <header class="chat-header">
+                    <div class="chat-header-info">
+                        <button type="button" class="mobile-back-btn icon-button" onclick="goBackToList()" title="Back to chats" aria-label="Back to chats">
+                            <i class="fa-solid fa-arrow-left"></i>
+                        </button>
+                        <div class="chat-header-avatar" id="current-room-avatar">#</div>
+                        <div class="chat-header-text">
+                            <h2 id="current-room-name">general</h2>
+                            <div class="chat-status-row">
+                                <span class="chat-header-subtitle">tap here for contact info</span>
+                                <span id="typing-status" style="display: none;"></span>
+                            </div>
                         </div>
                     </div>
-                </div>
 
-                <div class="header-actions">
-                    <span id="active-chat-actions">
-                        <i class="fa-solid fa-video" title="Video Call"></i>
-                        <i class="fa-solid fa-magnifying-glass" title="Search Conversation"></i>
-                    </span>
-                    
-                    <div class="dropdown-menu-container">
-                        <i class="fa-solid fa-ellipsis-vertical" style="cursor:pointer;" onclick="toggleContextDropdown(event)" title="More Options"></i>
-                        <div id="header-context-dropdown" class="context-dropdown"></div>
+                    <div class="header-actions">
+                        <span id="active-chat-actions">
+                            <button type="button" class="header-icon-btn" title="Video Call" aria-label="Video Call"><i class="fa-solid fa-video"></i></button>
+                            <button type="button" class="header-icon-btn" title="Search Conversation" aria-label="Search Conversation"><i class="fa-solid fa-magnifying-glass"></i></button>
+                        </span>
+                        <div class="dropdown-menu-container">
+                            <button type="button" class="header-icon-btn" onclick="toggleContextDropdown(event)" title="More Options" aria-label="More Options">
+                                <i class="fa-solid fa-ellipsis-vertical"></i>
+                            </button>
+                            <div id="header-context-dropdown" class="context-dropdown"></div>
+                        </div>
                     </div>
+                </header>
+
+                <div id="messageArea" class="message-area"></div>
+
+                <div id="request-action-area" style="display: none;">
+                    <p>This is a new chat request.</p>
+                    <button type="button" class="btn btn-success" onclick="respondToRequest('ACCEPTED')">
+                        <i class="fa-solid fa-check"></i> Accept
+                    </button>
+                    <button type="button" class="btn btn-danger" onclick="respondToRequest('REJECTED')">
+                        <i class="fa-solid fa-xmark"></i> Reject
+                    </button>
+                </div>
+
+                <div id="blocked-area" style="display: none;">
+                    Your request was rejected.
+                </div>
+
+                <div id="chat-input-area" class="input-area">
+                    <i class="fa-regular fa-face-smile icon-btn" title="Emojis" aria-hidden="true"></i>
+                    <i class="fa-solid fa-paperclip icon-btn" title="Attach File" aria-hidden="true"></i>
+                    <input type="text" id="message" placeholder="Type a message" autocomplete="off" oninput="handleTypingEvent()" onkeypress="handleKeyPress(event)"/>
+                    <button type="button" class="send-btn" onclick="sendMessage()" title="Send Message" aria-label="Send Message">
+                        <i class="fa-solid fa-paper-plane"></i>
+                    </button>
                 </div>
             </div>
-
-            <div id="messageArea" class="message-area"></div>
-            
-            <div id="request-action-area" style="display: none; padding: 15px; text-align: center; background-color: #1e293b; border-top: 1px solid #334155;">
-                <p style="color: #94a3b8; margin-bottom: 10px; font-size: 14px;">This is a new chat request.</p>
-                <button onclick="respondToRequest('ACCEPTED')" style="background: #10b981; color: white; border: none; padding: 8px 20px; border-radius: 5px; cursor: pointer; margin-right: 10px; font-weight: bold;">Accept ✅</button>
-                <button onclick="respondToRequest('REJECTED')" style="background: #ef4444; color: white; border: none; padding: 8px 20px; border-radius: 5px; cursor: pointer; font-weight: bold;">Reject ❌</button>
-            </div>
-
-            <div id="blocked-area" style="display: none; padding: 15px; text-align: center; background-color: #1e293b; color: #ef4444; border-top: 1px solid #334155; font-weight: bold;">
-                Your request was rejected.
-            </div>
-
-            <div id="chat-input-area" class="input-area">
-                <i class="fa-regular fa-face-smile icon-btn" title="Emojis"></i>
-                <i class="fa-solid fa-paperclip icon-btn" title="Attach File"></i>
-                <input type="text" id="message" placeholder="Type a message" autocomplete="off" oninput="handleTypingEvent()" onkeypress="handleKeyPress(event)"/>
-                <button class="send-btn icon-btn" onclick="sendMessage()" title="Send Message"><i class="fa-solid fa-paper-plane"></i></button>
-            </div>
-
-        </div>
-    </main>
+        </main>
+    </div>
 
     <script th:inline="javascript">
-        window.CURRENT_USERNAME = /*[[${username}]]*/ 'Unknown'; 
+        window.CURRENT_USERNAME = /*[[${username}]]*/ 'Unknown';
     </script>
     <script th:src="@{/js/chat.js}"></script>
 </body>
