@@ -17,6 +17,7 @@ public class RateLimitingService {
     @PostConstruct
     public void init() {
         registerBucket("auth:login", 5, 5.0 / 60.0);           // 5 per minute
+        registerBucket("auth:login-ip", 20, 20.0 / 60.0);
         registerBucket("auth:register", 5, 5.0 / 60.0);        // 5 per minute
         registerBucket("rooms:create", 10, 10.0 / 60.0);       // 10 per minute
         registerBucket("history:fetch", 30, 30.0 / 60.0);      // 30 per minute

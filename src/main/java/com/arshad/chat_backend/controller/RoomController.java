@@ -5,19 +5,13 @@ import org.springframework.beans.factory.annotation.Autowired;
 import java.util.NoSuchElementException;
 import org.springframework.web.bind.annotation.*;
 import java.security.Principal;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Collectors;
 import java.util.Map;
-import com.arshad.chat_backend.entity.ChatMessage;
 import com.arshad.chat_backend.entity.ChatRoom;
-import com.arshad.chat_backend.repository.ChatRepository;
 import com.arshad.chat_backend.repository.RoomRepository;
 import com.arshad.chat_backend.service.RoomService;
-import com.arshad.chat_backend.dto.RoomLeaveEvent;
 import com.arshad.chat_backend.service.RateLimitingService;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 
 import lombok.extern.slf4j.Slf4j;
 
@@ -27,22 +21,13 @@ import lombok.extern.slf4j.Slf4j;
 public class RoomController {
 
     @Autowired
-    private com.arshad.chat_backend.config.ChatWebSocketHandler chatWebSocketHandler;
-
-    @Autowired
-    private ChatRepository chatRepository;
-
-    @Autowired
-private RateLimitingService rateLimitingService;
+    private RateLimitingService rateLimitingService;
 
     @Autowired
     private RoomRepository roomRepository;
 
     @Autowired
     private RoomService roomService;
-
-    private final ObjectMapper objectMapper = new ObjectMapper()
-            .registerModule(new JavaTimeModule());
 
     @GetMapping
     public ResponseEntity<?> getUserRooms(Principal principal) {
@@ -159,61 +144,25 @@ private RateLimitingService rateLimitingService;
             return ResponseEntity.status(429)
                     .body(Map.of("message", "Too many requests. Please try again later.", "retryAfter", "60"));
         }
-        String currentUser = principal.getName();
-
-        ChatRoom room = roomRepository.findByName(roomName)
-                .orElseThrow(() -> new RuntimeException("Room not found!"));
-
-        if (room.isGroupChat()) {
-      
-            return ResponseEntity.status(501).body("Group chat leave logic will be implemented later.");
-        }
-
-        if ("REJECTED".equalsIgnoreCase(room.getRequestStatus())
-                || "CLOSED".equalsIgnoreCase(room.getRequestStatus())) {
-
-            if (room.getDeletedBy() == null) {
-                room.setDeletedBy(new ArrayList<>());
-            }
-            if (!room.getDeletedBy().contains(currentUser)) {
-                room.getDeletedBy().add(currentUser);
-            }
-
-            boolean bothDeleted = room.getMembers().stream()
-                    .allMatch(member -> room.getDeletedBy().contains(member));
-
-            if (bothDeleted) {
-                chatRepository.deleteByRoomId(roomName);
-                roomRepository.deleteByName(roomName);
-                log.info("MUTUAL CONSENT MET: DM '{}' permanently wiped.", roomName);
-                chatWebSocketHandler.evictRoomCache(roomName);
-
-            } else {
-                roomRepository.save(room);
-            }
-            return ResponseEntity.ok().body("DM deleted from your view.");
-        }
-
-        room.setRequestStatus("CLOSED");
-        if (room.getClosedAt() == null) {
-            room.setClosedAt(java.time.LocalDateTime.now());
-        }
-        roomRepository.save(room);
-        chatWebSocketHandler.evictRoomCache(roomName);
-        ChatMessage leaveSignal = new ChatMessage();
-        leaveSignal.setRoomId(roomName);
-        leaveSignal.setSender("SYSTEM");
-        leaveSignal.setContent(currentUser + " has left the chat.");
-        leaveSignal.setType("LEAVE_EVENT");
 
         try {
-            String jsonPayload = objectMapper.writeValueAsString(leaveSignal);
-            // eventPublisher hata kar direct broadcast maar
-            chatWebSocketHandler.broadcastToRoom(roomName, jsonPayload);
+            RoomService.LeaveOutcome outcome = roomService.leaveRoom(roomName, principal.getName());
+            return ResponseEntity.ok(outcome == RoomService.LeaveOutcome.LEFT
+                    ? "Chat left successfully"
+                    : "DM deleted from your view.");
+        } catch (NoSuchElementException e) {
+            return ResponseEntity.status(404)
+                    .body(Map.of("message", e.getMessage() != null ? e.getMessage() : "Room not found"));
+        } catch (SecurityException e) {
+            log.warn("Leave blocked for user {}: {}", principal.getName(), e.getMessage());
+            return ResponseEntity.status(403)
+                    .body(Map.of("message", e.getMessage() != null ? e.getMessage() : "Not allowed"));
+        } catch (UnsupportedOperationException e) {
+            return ResponseEntity.status(501).body(e.getMessage());
         } catch (Exception e) {
-            log.error("Failed to broadcast leave event for room '{}'", roomName, e);
+            log.error("Leave failed for room {}", roomName, e);
+            return ResponseEntity.status(500)
+                    .body(Map.of("message", "leave failed"));
         }
-
-        return ResponseEntity.ok().body("Chat left successfully");
     }
 }

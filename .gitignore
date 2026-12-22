@@ -25,4 +25,12 @@ application-dev.yml
 Thumbs.db
 target/
 SESSION_CONTEXT.md
+frontend_migration_plan.md
 .idea/
+
+###audits
+AUDIT_BUNDLE_1.md
+AUDIT_BUNDLE_2.md
+AUDIT_BUNDLE_3.md
+AUDIT_REPORT.md
+

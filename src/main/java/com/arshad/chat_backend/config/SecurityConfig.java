@@ -9,6 +9,7 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import com.arshad.chat_backend.config.LogoutWsCleanupHandler;
+import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import lombok.extern.slf4j.Slf4j;
 
 @Slf4j
@@ -17,6 +18,8 @@ import lombok.extern.slf4j.Slf4j;
 public class SecurityConfig {
 @Autowired
 private LogoutWsCleanupHandler logoutWsCleanupHandler;
+@Autowired
+private com.arshad.chat_backend.service.RateLimitingService rateLimitingService;
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
         http
@@ -28,7 +31,8 @@ private LogoutWsCleanupHandler logoutWsCleanupHandler;
                         .loginPage("/login")
                         .defaultSuccessUrl("/chat", true) 
                         .permitAll())
-
+                        .addFilterBefore(new LoginRateLimiterFilter(rateLimitingService),
+                        UsernamePasswordAuthenticationFilter.class)
                 .logout(logout -> logout.addLogoutHandler(logoutWsCleanupHandler).permitAll())
                 .csrf(csrf -> csrf
                         .ignoringRequestMatchers("/api/**")

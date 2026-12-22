@@ -1,5 +1,7 @@
 # Chat Application
 
+[![CI](https://github.com/kentakaa/Chat-application/actions/workflows/ci.yml/badge.svg)](https://github.com/kentakaa/Chat-application/actions/workflows/ci.yml)
+
 A privacy-first, real-time messaging backend built with Spring Boot, Native WebSocket, and MongoDB. The project focuses on secure, low-overhead message delivery with an opt-in connection model rather than open broadcast messaging.
 
 > Status: Under active development. Core messaging and authentication flows are functional; some features listed below are still being implemented or hardened. Not production-ready yet.

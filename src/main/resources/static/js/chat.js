@@ -8,6 +8,7 @@ let searchTimeout = null;
 var roomDetailsCache = {};
 let lastTypingTime = 0;
 const TYPING_TIMER_LENGTH = 2000;
+let heartbeatTimer = null;
 
 // S1 FIX: Escape HTML special chars to prevent XSS when interpolating user data into innerHTML
 function escapeHtml(text) {
@@ -37,6 +38,12 @@ if(msgInput) {
         // Hooking Global Native Browser Event Listeners
         socket.onopen = function () {
             console.log("🚀 TCP Pipe Open: Native WebSocket connected successfully!");
+            clearInterval(heartbeatTimer);
+            heartbeatTimer = setInterval(function () {
+                if (socket && socket.readyState === WebSocket.OPEN) {
+                    socket.send(JSON.stringify({ type: 'PING', sender: username }));
+                }
+            }, 30000);
             fetchAndDisplayRooms(false);
         };
 
@@ -45,6 +52,7 @@ if(msgInput) {
         };
 
         socket.onclose = function (e) {
+            clearInterval(heartbeatTimer);
             console.warn("⚠️ WebSocket Connection Closed. Attempting reconnecting strategy...", e.reason);
         };
 
@@ -224,6 +232,11 @@ function onMessageReceived(rawData) {
     try {
         let message = JSON.parse(rawData);
 
+        if (message.type === 'ERROR') {
+            console.warn('Server error:', message.message);
+            return;
+        }
+
         // Global Broadcast Handling 
         if (message.type === 'SYSTEM' && message.content.includes("initialized by")) {
             fetchAndDisplayRooms(false);
@@ -276,8 +289,8 @@ function onMessageReceived(rawData) {
                 blockedArea.style.display = 'block';
 
                 blockedArea.innerHTML = `
-                <div style="font-size: 16px;">${escapeHtml(leaveText)}</div>
-                <div style="font-size: 13px; color: #fca5a5; margin-top: 6px; font-weight: normal;">
+                <div class="blocked-title">${escapeHtml(leaveText)}</div>
+                <div class="blocked-meta">
                     <i class="fa-regular fa-clock"></i> Chat will be permanently deleted on <b>${escapeHtml(timeString)}</b>
                 </div>
             `;
@@ -291,7 +304,7 @@ function onMessageReceived(rawData) {
             }
 
             messageRow.className = 'message-row message-system';
-            messageRow.innerHTML = `<span style="background: #7f1d1d; border: 1px solid #ef4444; padding: 6px 16px; border-radius: 20px; color: #fca5a5; font-size: 12px; box-shadow: 0 4px 6px rgba(0,0,0,0.3);">
+            messageRow.innerHTML = `<span class="system-pill system-pill-danger">
             <b>${escapeHtml(leaveText)}</b> <br> <i class="fa-regular fa-clock"></i> Deletes on ${escapeHtml(timeString)}
         </span>`;
         }
@@ -301,7 +314,6 @@ else if (message.type === 'TYPING') {
     if (typingIndicator) {
         // 🎯 FIX: Ab naam ke saath aayega "thor is typing..."
         typingIndicator.innerText = `Typing..`;
-        typingIndicator.style.color = "#22c55e";
         typingIndicator.style.display = "block";
 
         clearTimeout(window.typingTimer);
@@ -313,7 +325,7 @@ else if (message.type === 'TYPING') {
 }
         else if (message.type === 'SYSTEM') {
             messageRow.className = 'message-row message-system';
-            messageRow.innerHTML = `<span style="background: #334155; padding: 5px 15px; border-radius: 10px; color: #cbd5e1; font-size: 12px;">${escapeHtml(message.content)}</span>`;
+            messageRow.innerHTML = `<span class="system-pill">${escapeHtml(message.content)}</span>`;
             let displayContent = message.content;
             if (displayContent.startsWith(username + " ")) {
                 displayContent = displayContent.replace(username + " ", "You ");
@@ -419,13 +431,13 @@ else if (message.type === 'TYPING') {
         resultsDiv.innerHTML = '';
 
         if (users.length === 0) {
-            resultsDiv.innerHTML = '<div style="padding: 10px; color: #94a3b8; text-align: center;">No users found</div>';
+            resultsDiv.innerHTML = '<div class="search-empty">No users found</div>';
         } else {
             users.forEach(user => {
                 let initial = user.username.charAt(0).toUpperCase();
                 resultsDiv.innerHTML += `
-                <div class="search-item" onclick="startChatFromSearch('${escapeHtml(user.username)}')" style="display: flex; align-items: center; padding: 10px; cursor: pointer; border-bottom: 1px solid #334155;">
-                    <div class="chat-avatar" style="margin-right: 10px;">${escapeHtml(initial)}</div>
+                <div class="search-item" onclick="startChatFromSearch('${escapeHtml(user.username)}')">
+                    <div class="chat-avatar">${escapeHtml(initial)}</div>
                     <span class="chat-name">${escapeHtml(user.username)}</span>
                 </div>
             `;
@@ -517,8 +529,8 @@ function startChatFromSearch(targetUser) {
                 });
 
                 blockedArea.innerHTML = `
-                <div style="font-size: 16px;">${escapeHtml(leaveText)}</div>
-                <div style="font-size: 13px; color: #fca5a5; margin-top: 6px; font-weight: normal;">
+                <div class="blocked-title">${escapeHtml(leaveText)}</div>
+                <div class="blocked-meta">
                     <i class="fa-regular fa-clock"></i> Chat will be permanently deleted on <b>${escapeHtml(timeString)}</b>
                 </div>
             `;

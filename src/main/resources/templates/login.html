@@ -3,20 +3,36 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Login - Live Chat</title>
+    <title>Login - DevChat</title>
+    <script th:src="@{/js/theme.js}"></script>
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" th:href="@{/css/theme.css}">
     <link rel="stylesheet" th:href="@{/css/login.css}">
     <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
 </head>
-<body>
+<body class="auth-page">
 
-    <!-- extra ambient blobs for animated background -->
+    <div class="theme-controls" role="group" aria-label="Appearance">
+        <button type="button" class="theme-toggle" data-theme-toggle aria-label="Toggle theme">
+            <i class="fa-solid fa-moon"></i>
+            <i class="fa-solid fa-sun"></i>
+        </button>
+        <button type="button" class="icon-button" data-accent-toggle aria-label="Accent color" title="Accent color">
+            <i class="fa-solid fa-palette"></i>
+        </button>
+    </div>
+
     <div class="blob blob-2"></div>
     <div class="blob blob-3"></div>
 
     <div class="auth-container">
+        <div class="auth-brand">
+            <span class="brand-mark"><i class="fa-solid fa-comment-dots"></i></span>
+            <span>DevChat</span>
+        </div>
         <h2>Welcome Back</h2>
+        <p class="auth-subtitle">Sign in to continue your conversations.</p>
 
         <div th:if="${param.error}" class="alert alert-error">
             <i class="fa-solid fa-circle-exclamation"></i> Invalid username or password.
@@ -33,29 +49,37 @@
         <form th:action="@{/login}" method="post">
             <div class="form-group">
                 <label for="username">Username</label>
-                <input type="text" id="username" name="username" required autocomplete="off" placeholder="Enter your username" />
+                <div class="input-wrap">
+                    <i class="fa-regular fa-user"></i>
+                    <input type="text" id="username" name="username" required autocomplete="off" placeholder="Enter your username" />
+                </div>
             </div>
 
             <div class="form-group">
                 <label for="password">Password</label>
-                <input type="password" id="password" name="password" required placeholder="Enter your password" />
+                <div class="input-wrap">
+                    <i class="fa-solid fa-lock"></i>
+                    <input type="password" id="password" name="password" required placeholder="Enter your password" />
+                </div>
             </div>
 
             <button type="submit" class="auth-btn">
                 <span class="btn-text">Log In</span>
+                <i class="fa-solid fa-arrow-right"></i>
             </button>
         </form>
 
         <div class="auth-links">
-            Need an account? <a href="/register">Register here</a>
+            <p>Need an account? <a href="/register">Register here</a></p>
         </div>
     </div>
 
     <script>
-        // Wait for DOM before animating
         document.addEventListener('DOMContentLoaded', () => {
+            if (typeof gsap === 'undefined') {
+                return;
+            }
 
-            // Timeline for page entrance
             const tl = gsap.timeline({ defaults: { ease: "power3.out" } });
 
             tl.from(".auth-container", {
@@ -90,7 +114,6 @@
                 duration: 0.4
             }, "-=0.2");
 
-            // Slow ambient blob drift (continuous, subtle)
             gsap.to(".blob-2", {
                 x: 60,
                 y: -40,
@@ -108,22 +131,22 @@
                 ease: "sine.inOut"
             });
 
-            // Magnetic-ish button hover using GSAP
             const btn = document.querySelector(".auth-btn");
-            btn.addEventListener("mouseenter", () => {
-                gsap.to(btn, { scale: 1.03, duration: 0.25, ease: "power2.out" });
-            });
-            btn.addEventListener("mouseleave", () => {
-                gsap.to(btn, { scale: 1, duration: 0.25, ease: "power2.out" });
-            });
-            btn.addEventListener("mousedown", () => {
-                gsap.to(btn, { scale: 0.97, duration: 0.1 });
-            });
-            btn.addEventListener("mouseup", () => {
-                gsap.to(btn, { scale: 1.03, duration: 0.15 });
-            });
+            if (btn) {
+                btn.addEventListener("mouseenter", () => {
+                    gsap.to(btn, { scale: 1.03, duration: 0.25, ease: "power2.out" });
+                });
+                btn.addEventListener("mouseleave", () => {
+                    gsap.to(btn, { scale: 1, duration: 0.25, ease: "power2.out" });
+                });
+                btn.addEventListener("mousedown", () => {
+                    gsap.to(btn, { scale: 0.97, duration: 0.1 });
+                });
+                btn.addEventListener("mouseup", () => {
+                    gsap.to(btn, { scale: 1.03, duration: 0.15 });
+                });
+            }
 
-            // Input focus micro-animation
             document.querySelectorAll(".form-group input").forEach((input) => {
                 input.addEventListener("focus", () => {
                     gsap.to(input, { y: -2, duration: 0.2, ease: "power2.out" });
@@ -133,7 +156,6 @@
                 });
             });
 
-            // Shake animation if there's an error alert on load
             const errorAlert = document.querySelector(".alert-error");
             if (errorAlert) {
                 gsap.fromTo(errorAlert,
