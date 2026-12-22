@@ -13,6 +13,7 @@ import java.util.NoSuchElementException;
 import com.arshad.chat_backend.entity.UserStatus;
 import com.arshad.chat_backend.repository.UserRepository;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import java.util.ArrayList;
@@ -94,7 +95,13 @@ public class RoomService {
         room.setInitiator(creator);
         room.setGroupChat(false);
 
-        ChatRoom savedRoom = roomRepository.save(room);
+        ChatRoom savedRoom;
+        try {
+            savedRoom = roomRepository.save(room);
+        } catch (DuplicateKeyException e) {
+            log.info("DM Room '{}' created concurrently — returning existing.", uniqueRoomName);
+            return roomRepository.findByName(uniqueRoomName).orElseThrow(() -> e);
+        }
 
         // Naye helper method ka use kiya
         broadcastSystemMessage(savedRoom.getName(), "Room initialized by " + creator);

@@ -18,6 +18,7 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.dao.DuplicateKeyException;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -419,6 +420,45 @@ public class RoomServiceTest {
         verify(roomRepository).deleteByName("DM-alice-AND-bob");
         verify(roomSnapshotCache).evict("DM-alice-AND-bob");
         verify(roomRepository, never()).save(any());
+        verify(eventPublisher, never()).publishEvent(any());
+    }
+
+    // ---------- 25. DSN-1: DM create race loser returns existing winner ----------
+    @Test
+    void createRoom_dmRaceDuplicateKey_returnsExistingWithoutBroadcast() {
+        ChatRoom request = new ChatRoom();
+        request.setMembers(new ArrayList<>(List.of("zoe", "arshad")));
+        User zoe = user("zoe", UserStatus.OPEN_TO_CHAT);
+        ChatRoom existing = dmRoom("DM-arshad-AND-zoe", "arshad", "zoe", "PENDING", "arshad");
+        when(userRepository.findByUsername("zoe")).thenReturn(Optional.of(zoe));
+        when(roomRepository.findByName("DM-arshad-AND-zoe"))
+                .thenReturn(Optional.empty(), Optional.of(existing));
+        when(roomRepository.save(any(ChatRoom.class)))
+                .thenThrow(new DuplicateKeyException("E11000 duplicate key"));
+
+        ChatRoom result = roomService.createRoomAndBroadcast(request, "arshad");
+
+        assertThat(result).isSameAs(existing);
+        verify(roomRepository, times(2)).findByName("DM-arshad-AND-zoe");
+        verify(chatRepository, never()).save(any());
+        verify(eventPublisher, never()).publishEvent(any());
+    }
+
+    // ---------- 26. DSN-1: DM create race retry miss -> rethrow ----------
+    @Test
+    void createRoom_dmRaceRetryMiss_rethrowsDuplicateKeyException() {
+        ChatRoom request = new ChatRoom();
+        request.setMembers(new ArrayList<>(List.of("zoe", "arshad")));
+        User zoe = user("zoe", UserStatus.OPEN_TO_CHAT);
+        when(userRepository.findByUsername("zoe")).thenReturn(Optional.of(zoe));
+        when(roomRepository.findByName("DM-arshad-AND-zoe")).thenReturn(Optional.empty());
+        when(roomRepository.save(any(ChatRoom.class)))
+                .thenThrow(new DuplicateKeyException("E11000 duplicate key"));
+
+        assertThatThrownBy(() -> roomService.createRoomAndBroadcast(request, "arshad"))
+                .isInstanceOf(DuplicateKeyException.class);
+
+        verify(chatRepository, never()).save(any());
         verify(eventPublisher, never()).publishEvent(any());
     }
 }
