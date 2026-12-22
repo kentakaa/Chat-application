@@ -8,6 +8,7 @@ let searchTimeout = null;
 var roomDetailsCache = {};
 let lastTypingTime = 0;
 const TYPING_TIMER_LENGTH = 2000;
+let heartbeatTimer = null;
 
 // S1 FIX: Escape HTML special chars to prevent XSS when interpolating user data into innerHTML
 function escapeHtml(text) {
@@ -37,6 +38,12 @@ if(msgInput) {
         // Hooking Global Native Browser Event Listeners
         socket.onopen = function () {
             console.log("🚀 TCP Pipe Open: Native WebSocket connected successfully!");
+            clearInterval(heartbeatTimer);
+            heartbeatTimer = setInterval(function () {
+                if (socket && socket.readyState === WebSocket.OPEN) {
+                    socket.send(JSON.stringify({ type: 'PING', sender: username }));
+                }
+            }, 30000);
             fetchAndDisplayRooms(false);
         };
 
@@ -45,6 +52,7 @@ if(msgInput) {
         };
 
         socket.onclose = function (e) {
+            clearInterval(heartbeatTimer);
             console.warn("⚠️ WebSocket Connection Closed. Attempting reconnecting strategy...", e.reason);
         };
 

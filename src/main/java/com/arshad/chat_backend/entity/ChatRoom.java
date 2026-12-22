@@ -21,8 +21,8 @@ public class ChatRoom {
     // CORE IDENTIFIERS
     // ==========================================
     @Indexed(unique = true)
-    private String name; // 🎯 UNIQUE ROUTING ID (e.g., "DM-thor-AND-ijaj" ya "GROUP-8f7d9...")
-    private String displayName; // 🎯 NEW: UI me dikhane ke liye (e.g., Group ka naam "College Friends")
+    private String name; // UNIQUE ROUTING ID (e.g., "DM-thor-AND-ijaj" ya "GROUP-8f7d9...")
+    private String displayName; // NEW: UI me dikhane ke liye (e.g., Group ka naam "College Friends")
     
     private boolean isGroupChat;
     private String requestStatus; // PENDING, ACCEPTED, REJECTED
@@ -42,7 +42,7 @@ public class ChatRoom {
     
     private List<String> deletedBy = new ArrayList<>(); 
 
-    // 🚀 FUTURE FEATURE: Instagram Vanish Mode toggle
+    //FUTURE FEATURE: Instagram Vanish Mode toggle
     private boolean isVanishMode = false;
 
     // ==========================================

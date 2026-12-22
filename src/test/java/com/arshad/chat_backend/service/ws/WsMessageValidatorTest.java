@@ -215,4 +215,22 @@ class WsMessageValidatorTest {
         assertThat(validator.validate(message("alice", "TYPING", "r1"), "alice"))
                 .isInstanceOf(WsValidationResult.Allowed.class);
     }
+
+    @Test
+    void pingAllowedWithoutRoomLookup() {
+        allowRateLimit("alice");
+
+        WsValidationResult result = validator.validate(message("alice", "PING", null), "alice");
+
+        assertThat(result).isInstanceOf(WsValidationResult.Allowed.class);
+        verifyNoInteractions(roomRepository, chatRepository);
+    }
+
+    @Test
+    void pingRateLimited_rejectedSilent() {
+        when(rateLimitingService.tryConsume(WS_BUCKET, "alice")).thenReturn(false);
+
+        assertRejected(validator.validate(message("alice", "PING", null), "alice"), "RATE_LIMITED", false);
+        verifyNoInteractions(roomRepository, chatRepository);
+    }
 }

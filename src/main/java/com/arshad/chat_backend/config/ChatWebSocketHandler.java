@@ -98,6 +98,10 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
                 return;
             }
 
+            if ("PING".equals(chatMessage.getType())) {
+                return;
+            }
+
             if ("TYPING".equals(chatMessage.getType())) {
                 log.debug("User '{}' is typing in room '{}'", sessionUser, roomId);
                 broadcastQuietly(roomId, payload);

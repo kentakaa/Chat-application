@@ -32,6 +32,9 @@ public class WsMessageValidator {
         if (!rateLimitingService.tryConsume(WS_RATE_LIMIT_BUCKET, sessionUser)) {
             return WsValidationResult.rejected("RATE_LIMITED", "Too many messages", false);
         }
+        if (isPing(message.getType())) {
+            return WsValidationResult.allowed();
+        }
 
         String roomId = message.getRoomId();
         RoomSnapshot snapshot = roomSnapshotCache.getOrLoad(roomId).orElse(null);
@@ -61,11 +64,15 @@ public class WsMessageValidator {
     }
 
     private boolean isValidType(String messageType) {
-        return isChat(messageType) || "TYPING".equals(messageType);
+        return isChat(messageType) || "TYPING".equals(messageType) || isPing(messageType);
     }
 
     private boolean isChat(String messageType) {
         return "CHAT".equals(messageType);
+    }
+
+    private boolean isPing(String messageType) {
+        return "PING".equals(messageType);
     }
 
     private boolean isClosedOrRejected(String status) {

@@ -204,4 +204,17 @@ public class ChatWebSocketHandlerTest {
         assertThat(captor.getAllValues().get(1).getPayload()).contains("\"code\":\"DELIVERY_FAILED\"");
         verify(chatRepository).save(any(ChatMessage.class));
     }
+
+    @Test
+    void message_pingReceived_ignoredWithoutSaveOrBroadcast() throws Exception {
+        WebSocketSession alice = session("alice");
+        when(rateLimitingService.tryConsume(anyString(), anyString())).thenReturn(true);
+
+        String payload = "{\"sender\":\"alice\",\"type\":\"PING\"}";
+        handler.handleTextMessage(alice, new TextMessage(payload));
+
+        verify(roomRepository, never()).findByName(any());
+        verify(chatRepository, never()).save(any(ChatMessage.class));
+        verify(alice, never()).sendMessage(any());
+    }
 }
