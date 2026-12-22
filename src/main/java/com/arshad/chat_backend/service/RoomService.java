@@ -18,6 +18,8 @@ import org.springframework.stereotype.Service;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.time.LocalDateTime;
+import com.arshad.chat_backend.service.ws.RoomSnapshotCache;
 import lombok.extern.slf4j.Slf4j;
 
 @Slf4j
@@ -34,6 +36,8 @@ public class RoomService {
     private ApplicationEventPublisher eventPublisher;
     @Autowired
     private UserRepository userRepository;
+    @Autowired
+    private RoomSnapshotCache roomSnapshotCache;
 
     private final ObjectMapper objectMapper = new ObjectMapper()
             .registerModule(new JavaTimeModule());
@@ -180,6 +184,65 @@ public class RoomService {
         return updatedRoom;
     }
 
+    public enum LeaveOutcome {
+        DELETED_FROM_VIEW,
+        LEFT
+    }
+
+    public LeaveOutcome leaveRoom(String roomName, String currentUser) {
+        ChatRoom room = roomRepository.findByName(roomName)
+                .orElseThrow(() -> new NoSuchElementException("Room not found!"));
+
+        if (room.getMembers() == null || !room.getMembers().contains(currentUser)) {
+            throw new SecurityException("you are not a member of this chat");
+        }
+        if (room.isGroupChat()) {
+            throw new UnsupportedOperationException("Group chat leave logic will be implemented later.");
+        }
+        if (isClosedOrRejected(room)) {
+            return handleClosedDmLeave(room, currentUser);
+        }
+        return closeLiveDm(room, currentUser);
+    }
+
+    private LeaveOutcome handleClosedDmLeave(ChatRoom room, String currentUser) {
+        if (room.getDeletedBy() == null) {
+            room.setDeletedBy(new ArrayList<>());
+        }
+        if (!room.getDeletedBy().contains(currentUser)) {
+            room.getDeletedBy().add(currentUser);
+        }
+
+        boolean bothDeleted = room.getMembers().stream()
+                .allMatch(member -> room.getDeletedBy().contains(member));
+
+        if (bothDeleted) {
+            chatRepository.deleteByRoomId(room.getName());
+            roomRepository.deleteByName(room.getName());
+            roomSnapshotCache.evict(room.getName());
+            log.info("MUTUAL CONSENT MET: DM '{}' permanently wiped.", room.getName());
+        } else {
+            roomRepository.save(room);
+        }
+        return LeaveOutcome.DELETED_FROM_VIEW;
+    }
+
+    private LeaveOutcome closeLiveDm(ChatRoom room, String currentUser) {
+        room.setRequestStatus("CLOSED");
+        if (room.getClosedAt() == null) {
+            room.setClosedAt(LocalDateTime.now());
+        }
+        roomRepository.save(room);
+        roomSnapshotCache.evict(room.getName());
+        broadcastSystemMessage(room.getName(), currentUser + " has left the chat.", "LEAVE_EVENT");
+        return LeaveOutcome.LEFT;
+    }
+
+    private boolean isClosedOrRejected(ChatRoom room) {
+        return "REJECTED".equalsIgnoreCase(room.getRequestStatus())
+                || "CLOSED".equalsIgnoreCase(room.getRequestStatus());
+    }
+
     private List<ChatRoom> getMyDms(String user) {
         return roomRepository.findByMembersContaining(user).stream()
                 .filter(room -> !room.isGroupChat())
@@ -209,11 +272,15 @@ public class RoomService {
     }
 
     private void broadcastSystemMessage(String roomName, String messageContent) {
+        broadcastSystemMessage(roomName, messageContent, "SYSTEM");
+    }
+
+    private void broadcastSystemMessage(String roomName, String messageContent, String messageType) {
         ChatMessage systemMsg = new ChatMessage();
         systemMsg.setRoomId(roomName);
         systemMsg.setSender("SYSTEM");
         systemMsg.setContent(messageContent);
-        systemMsg.setType("SYSTEM");
+        systemMsg.setType(messageType);
 
         try {
             chatRepository.save(systemMsg);

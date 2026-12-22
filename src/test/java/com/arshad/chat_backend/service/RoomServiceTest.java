@@ -1,16 +1,19 @@
 package com.arshad.chat_backend.service;
 
 import com.arshad.chat_backend.dto.RoomLeaveEvent;
+import com.arshad.chat_backend.entity.ChatMessage;
 import com.arshad.chat_backend.entity.ChatRoom;
 import com.arshad.chat_backend.entity.User;
 import com.arshad.chat_backend.entity.UserStatus;
 import com.arshad.chat_backend.repository.ChatRepository;
 import com.arshad.chat_backend.repository.RoomRepository;
 import com.arshad.chat_backend.repository.UserRepository;
+import com.arshad.chat_backend.service.ws.RoomSnapshotCache;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -36,6 +39,9 @@ public class RoomServiceTest {
     private ApplicationEventPublisher eventPublisher;
     @Mock
     private UserRepository userRepository; // Step 1 firewall ke liye (unstubbed → empty Optional → firewall pass)
+
+    @Mock
+    private RoomSnapshotCache roomSnapshotCache;
 
     @InjectMocks
     private RoomService roomService;
@@ -309,5 +315,110 @@ public class RoomServiceTest {
 
         assertThat(updated.getRequestStatus()).isEqualTo("ACCEPTED");
         verify(eventPublisher).publishEvent(any(RoomLeaveEvent.class)); // WS broadcast hua
+    }
+
+    // ---------- 19. LEAVE: SEC-2 non-member ----------
+    @Test
+    void leaveRoom_nonMember_throwsSecurityExceptionAndDoesNotWipe() {
+        ChatRoom room = dmRoom("DM-alice-AND-bob", "alice", "bob", "CLOSED", "alice");
+        room.setDeletedBy(new ArrayList<>(List.of("bob")));
+        when(roomRepository.findByName("DM-alice-AND-bob")).thenReturn(Optional.of(room));
+
+        assertThatThrownBy(() -> roomService.leaveRoom("DM-alice-AND-bob", "mallory"))
+                .isInstanceOf(SecurityException.class)
+                .hasMessageContaining("not a member");
+
+        verify(chatRepository, never()).deleteByRoomId(any());
+        verify(roomRepository, never()).deleteByName(any());
+        verify(roomRepository, never()).save(any());
+        verify(roomSnapshotCache, never()).evict(any());
+    }
+
+    // ---------- 20. LEAVE: unknown room ----------
+    @Test
+    void leaveRoom_unknownRoom_throwsNoSuchElementException() {
+        when(roomRepository.findByName("DM-nope")).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> roomService.leaveRoom("DM-nope", "alice"))
+                .isInstanceOf(NoSuchElementException.class)
+                .hasMessageContaining("Room not found");
+    }
+
+    // ---------- 21. LEAVE: group member -> 501-worthy ----------
+    @Test
+    void leaveRoom_groupChatMember_throwsUnsupportedOperationException() {
+        ChatRoom group = dmRoom("GROUP-xyz", "alice", "bob", "ACCEPTED", "alice");
+        group.setGroupChat(true);
+        when(roomRepository.findByName("GROUP-xyz")).thenReturn(Optional.of(group));
+
+        assertThatThrownBy(() -> roomService.leaveRoom("GROUP-xyz", "alice"))
+                .isInstanceOf(UnsupportedOperationException.class)
+                .hasMessageContaining("Group chat leave");
+
+        verify(roomRepository, never()).save(any());
+        verify(roomSnapshotCache, never()).evict(any());
+    }
+
+    // ---------- 22. LEAVE: live DM closes + evict + LEAVE_EVENT persist + publish ----------
+    @Test
+    void leaveRoom_liveRoom_closesEvictsPersistsLeaveEventAndPublishes() {
+        ChatRoom room = dmRoom("DM-alice-AND-bob", "alice", "bob", "ACCEPTED", "alice");
+        when(roomRepository.findByName("DM-alice-AND-bob")).thenReturn(Optional.of(room));
+        when(roomRepository.save(any(ChatRoom.class))).thenAnswer(i -> i.getArgument(0));
+
+        RoomService.LeaveOutcome outcome = roomService.leaveRoom("DM-alice-AND-bob", "alice");
+
+        assertThat(outcome).isEqualTo(RoomService.LeaveOutcome.LEFT);
+        assertThat(room.getRequestStatus()).isEqualTo("CLOSED");
+        assertThat(room.getClosedAt()).isNotNull();
+        verify(roomSnapshotCache).evict("DM-alice-AND-bob");
+
+        ArgumentCaptor<ChatMessage> messageCaptor = ArgumentCaptor.forClass(ChatMessage.class);
+        verify(chatRepository).save(messageCaptor.capture());
+        ChatMessage leaveEvent = messageCaptor.getValue();
+        assertThat(leaveEvent.getType()).isEqualTo("LEAVE_EVENT");
+        assertThat(leaveEvent.getSender()).isEqualTo("SYSTEM");
+        assertThat(leaveEvent.getContent()).isEqualTo("alice has left the chat.");
+
+        ArgumentCaptor<RoomLeaveEvent> eventCaptor = ArgumentCaptor.forClass(RoomLeaveEvent.class);
+        verify(eventPublisher).publishEvent(eventCaptor.capture());
+        assertThat(eventCaptor.getValue().getPayload()).contains("\"type\":\"LEAVE_EVENT\"");
+    }
+
+    // ---------- 23. LEAVE: closed DM soft delete + deletedBy duplicate guard ----------
+    @Test
+    void leaveRoom_closedRoomSingleUser_softDeletesWithoutWipeAndNoDuplicate() {
+        ChatRoom room = dmRoom("DM-alice-AND-bob", "alice", "bob", "CLOSED", "alice");
+        when(roomRepository.findByName("DM-alice-AND-bob")).thenReturn(Optional.of(room));
+        when(roomRepository.save(any(ChatRoom.class))).thenAnswer(i -> i.getArgument(0));
+
+        RoomService.LeaveOutcome first = roomService.leaveRoom("DM-alice-AND-bob", "alice");
+        RoomService.LeaveOutcome second = roomService.leaveRoom("DM-alice-AND-bob", "alice");
+
+        assertThat(first).isEqualTo(RoomService.LeaveOutcome.DELETED_FROM_VIEW);
+        assertThat(second).isEqualTo(RoomService.LeaveOutcome.DELETED_FROM_VIEW);
+        assertThat(room.getDeletedBy()).containsExactly("alice");
+        verify(roomRepository, times(2)).save(room);
+        verify(chatRepository, never()).deleteByRoomId(any());
+        verify(roomRepository, never()).deleteByName(any());
+        verify(roomSnapshotCache, never()).evict(any());
+        verify(eventPublisher, never()).publishEvent(any());
+    }
+
+    // ---------- 24. LEAVE: mutual wipe ----------
+    @Test
+    void leaveRoom_closedRoomBothDeleted_wipesRoomAndChats() {
+        ChatRoom room = dmRoom("DM-alice-AND-bob", "alice", "bob", "CLOSED", "alice");
+        room.setDeletedBy(new ArrayList<>(List.of("bob")));
+        when(roomRepository.findByName("DM-alice-AND-bob")).thenReturn(Optional.of(room));
+
+        RoomService.LeaveOutcome outcome = roomService.leaveRoom("DM-alice-AND-bob", "alice");
+
+        assertThat(outcome).isEqualTo(RoomService.LeaveOutcome.DELETED_FROM_VIEW);
+        verify(chatRepository).deleteByRoomId("DM-alice-AND-bob");
+        verify(roomRepository).deleteByName("DM-alice-AND-bob");
+        verify(roomSnapshotCache).evict("DM-alice-AND-bob");
+        verify(roomRepository, never()).save(any());
+        verify(eventPublisher, never()).publishEvent(any());
     }
 }
