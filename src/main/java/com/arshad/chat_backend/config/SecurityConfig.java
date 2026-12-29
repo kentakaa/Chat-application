@@ -24,7 +24,7 @@ private com.arshad.chat_backend.service.RateLimitingService rateLimitingService;
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
         http
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers("/login","/register", "/css/**", "/js/**","/ws","/actuator/health").permitAll() 
+                        .requestMatchers("/login","/register", "/css/**", "/js/**","/ws","/actuator/health","/favicon.svg", "/favicon.ico").permitAll() 
                         .anyRequest().authenticated() 
                 )
                 .formLogin(form -> form
